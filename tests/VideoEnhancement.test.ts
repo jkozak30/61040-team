@@ -38,7 +38,7 @@ test("one whole-video call preserves the overview and maps answers to exact ques
     expect(body.generationConfig.responseSchema.properties.suggestedAnswers.items.properties.questionMessage.enum).toEqual(["inspiration", "words", "count"]);
     expect(result.videoOverview).toEqual(overview);
     expect(result.suggestedAnswers.map(answer => answer.thread)).toEqual(["thread-one", "thread-two"]);
-    expect(result.format).toBe("bounded-video-fallback-v2");
+    expect(result.format).toBe("bounded-video-fallback-v3");
   });
 });
 
@@ -145,8 +145,52 @@ test("video timeout uses an independent shorter fallback deadline", async () => 
       return response({ videoOverview: "", suggestedAnswers: [{ questionMessage: "kv", evidenceKind: "explanation", text: "Cached attention keys and values.", timestamps: [] }] });
     }) as typeof fetch, async () => {
       expect((await enhanceVideo({ source, items: conceptual, baseline: "Recap" })).suggestedAnswers).toHaveLength(1);
-      expect(deadlines).toEqual([15000, 10000]);
+      expect(deadlines).toEqual([120000, 45000]);
       expect(calls).toBe(2);
     });
   } finally { AbortSignal.timeout = originalTimeout; }
+});
+
+const generalItems = [
+  { thread: "planets", anchor: 12, messages: [message("planet-question", "How many planets are in the solar system?")] },
+  { thread: "sky", anchor: 12, messages: [message("sky-question", "Why is the sky blue?")] },
+  { thread: "screen", anchor: 12, messages: [message("screen-question", "How many people are shown on the screen?")] },
+] as unknown as SummaryItem[];
+
+test("general answers need no timestamps but video-supported answers retain them", async () => {
+  let prompt = "";
+  await mocked((async (_url: unknown, options: RequestInit) => {
+    prompt = JSON.parse(String(options.body)).contents[0].parts[1].text;
+    return response({ videoOverview: "Video overview", suggestedAnswers: [
+      { questionMessage: "planet-question", evidenceKind: "explanation", text: "There are eight planets.", timestamps: [] },
+      { questionMessage: "sky-question", evidenceKind: "explanation", text: "Rayleigh scattering explains the color.", timestamps: [] },
+      { questionMessage: "screen-question", evidenceKind: "visual_count", text: "Three people are visible.", timestamps: [12] },
+    ] });
+  }) as typeof fetch, async () => {
+    const result = await enhanceVideo({ source, items: generalItems, baseline: "Discussion recap" });
+    expect(result.suggestedAnswers).toEqual([
+      { thread: "planets", text: "There are eight planets.", timestamps: [] },
+      { thread: "sky", text: "Rayleigh scattering explains the color.", timestamps: [] },
+      { thread: "screen", text: "Three people are visible.", timestamps: [12] },
+    ]);
+    expect(prompt).toContain("general factual and conceptual questions");
+    expect(prompt).toContain("original-video seconds");
+  });
+});
+
+test("fallback answers general questions without fabricating video evidence", async () => {
+  let calls = 0;
+  await mocked((async () => {
+    if (++calls === 1) return new Response(null, { status: 503 });
+    return response({ videoOverview: "", suggestedAnswers: [
+      { questionMessage: "planet-question", evidenceKind: "explanation", text: "There are eight planets.", timestamps: [] },
+      { questionMessage: "sky-question", evidenceKind: "explanation", text: "Unsupported timestamp", timestamps: [12] },
+      { questionMessage: "screen-question", evidenceKind: "explanation", text: "An unsupported visual count", timestamps: [] },
+    ] });
+  }) as unknown as typeof fetch, async () => {
+    const result = await enhanceVideo({ source, items: generalItems, baseline: "Discussion recap" });
+    expect(calls).toBe(2);
+    expect(result.videoOverview).toBeUndefined();
+    expect(result.suggestedAnswers).toEqual([{ thread: "planets", text: "There are eight planets.", timestamps: [] }]);
+  });
 });

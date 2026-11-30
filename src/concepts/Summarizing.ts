@@ -18,7 +18,7 @@ export type SummaryView = Partial<SummaryResult> & {
   stale: boolean; staleReason?: "discussion" | "format"; enhanced: boolean; videoOverview?: VideoOverview;
 };
 interface SummaryDocument<Topic extends string> {
-  _id: Topic; version: number; generation?: number; result?: SummaryResult;
+  _id: Topic; version: number; generation?: number; enhancementGeneration?: number; result?: SummaryResult;
   hadSummary?: boolean; enhanced?: boolean; videoOverview?: VideoOverview;
 }
 type GeneratedSummary = { text: string; referencedThreads: Thread[] };
@@ -120,7 +120,11 @@ ${discussion}`;
     if (!document || !result || result.format !== SUMMARY_FORMAT || result.baselineId !== expectedBaseline || result.sourceVersion !== document.version || result.sourceKey !== sourceKey(items)) {
       throw new SummaryUnavailable("Generate a current discussion overview before enhancing it.");
     }
-    const overview = document.videoOverview?.videoId === source.id ? document.videoOverview : undefined;
+    const claim = await this.summaries.findOneAndUpdate({ _id: topic, version: document.version,
+      "result.baselineId": expectedBaseline, "result.sourceKey": result.sourceKey },
+      { $inc: { enhancementGeneration: 1 } }, { returnDocument: "after" });
+    if (!claim) throw new SummaryUnavailable("The discussion or overview changed. Please try again.");
+    const overview = claim.videoOverview?.videoId === source.id ? claim.videoOverview : undefined;
     let enhancement: VideoEnhancement;
     try { enhancement = await this.video({ source, items, baseline: result.text, overview }); }
     catch { throw new SummaryUnavailable("Enhancement failed. Your discussion summary has been kept. Please try again."); }
@@ -131,10 +135,15 @@ ${discussion}`;
         answer.timestamps.length > 5 || answer.timestamps.some(time => !Number.isFinite(time) || time < 0))) {
       throw new SummaryUnavailable("The video service returned invalid evidence or references.");
     }
+    if (result.enhancement?.format === VIDEO_ENHANCEMENT_FORMAT &&
+      result.enhancement.suggestedAnswers.length && !enhancement.suggestedAnswers.length) {
+      throw new SummaryUnavailable("No new answers were generated. Your previous answers have been kept.");
+    }
     // Preserve the cache verbatim; an answer-generation request must not rewrite it.
     enhancement = { ...enhancement, format: VIDEO_ENHANCEMENT_FORMAT, videoOverview: overview ?? enhancement.videoOverview };
     const saved = await this.summaries.findOneAndUpdate({ _id: topic, version: document.version,
-      "result.baselineId": expectedBaseline, "result.sourceKey": result.sourceKey }, {
+      "result.baselineId": expectedBaseline, "result.sourceKey": result.sourceKey,
+      enhancementGeneration: claim.enhancementGeneration }, {
       $set: { "result.enhancement": enhancement, enhanced: true, ...(enhancement.videoOverview ? { videoOverview: enhancement.videoOverview } : {}) },
     }, { returnDocument: "after" });
     if (!saved) throw new SummaryUnavailable("The discussion or overview changed while enhancing. Generate it again.");

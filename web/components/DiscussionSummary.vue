@@ -17,7 +17,7 @@ const phase = ref<"discussion" | "video" | null>(null);
 const busy = computed(() => phase.value !== null);
 const error = ref("");
 const needsGeneration = computed(() => !summary.value || summary.value.stale || !summary.value.text);
-const canEnhance = computed(() => !!summary.value && !summary.value.stale && !!summary.value.baselineId && !summary.value.enhancement);
+const canEnhance = computed(() => !!summary.value && !summary.value.stale && !!summary.value.baselineId && !!summary.value.text);
 let token = 0;
 let generation = 0;
 let poll: ReturnType<typeof setInterval> | undefined;
@@ -68,7 +68,7 @@ async function enhanceCurrent(at: number, entry: string) {
   if (!baseline || summary.value?.stale) return;
   phase.value = "video";
   const result = await post("/summary/enhance", entry, { expectedBaseline: baseline });
-  if (active(at, entry)) { token++; summary.value = result.summary ?? null; }
+  if (active(at, entry) && !summary.value?.stale && summary.value?.baselineId === baseline) { token++; summary.value = result.summary ?? null; }
 }
 async function generate() {
   if (busy.value) return;
@@ -90,14 +90,14 @@ async function generate() {
   } finally { if (active(at, entry)) phase.value = null; }
 }
 async function enhance() {
-  if (busy.value) return;
+  if (busy.value || !canEnhance.value) return;
   const entry = props.entry;
   const at = ++generation;
   token++; error.value = "";
   try { await enhanceCurrent(at, entry); }
   catch {
     if (active(at, entry)) {
-      error.value = "Enhancement failed. Your discussion summary has been kept. Please try again.";
+      error.value = "Enhancement failed. Your previous overview and answers have been kept if still current. Please try again.";
       await read();
     }
   } finally { if (active(at, entry)) phase.value = null; }
@@ -108,6 +108,8 @@ function openThread(thread: string) {
 }
 watch(() => props.entry, () => { token++; generation++; phase.value = null; summary.value = null; threads.value = []; error.value = ""; void read(); });
 watch(() => props.revision, () => {
+  // Ignore pending generation responses after a local discussion change.
+  token++; generation++; phase.value = null; error.value = "";
   // Hide local changes immediately; the server rechecks all remote changes on read.
   if (summary.value) summary.value = { stale: true, enhanced: summary.value.enhanced, videoOverview: videoOverview.value };
   void read();
@@ -127,8 +129,8 @@ onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); })
     <div class="overview-collapse" :class="{ expanded }" :inert="!expanded">
       <div class="overview-clip"><ScrollCues class="overview-scroll" :target="overviewBody" tone="warm" label="AI overview"><div ref="overviewBody" class="overview-body" tabindex="0" aria-label="AI overview content">
     <button v-if="phase === 'discussion' || (!busy && needsGeneration)" class="generate-overview" type="button" :disabled="busy" @click="generate">{{ phase === 'video' ? 'Enhancing with video…' : phase === 'discussion' ? 'Generating…' : summary ? 'Regenerate overview' : 'Generate overview' }}</button>
-    <button v-else-if="phase === 'video' || canEnhance" class="generate-overview enhance-action" type="button" :disabled="busy" @click="enhance">{{ phase === 'video' ? 'Enhancing with video…' : 'Enhance with video' }}</button>
-    <p v-if="phase === 'video'" class="overview-empty" role="status">Reading the video for context and suggested answers…</p>
+    <button v-else-if="phase === 'video' || canEnhance" class="generate-overview enhance-action" type="button" :disabled="busy" @click="enhance">{{ phase === 'video' ? (summary?.enhancement ? 'Regenerating answers…' : 'Enhancing with video…') : summary?.enhancement ? 'Regenerate answers' : 'Enhance with video' }}</button>
+    <p v-if="phase === 'video'" class="overview-empty" role="status">{{ summary?.enhancement ? "Generating new answers. Previous answers remain available while the discussion is current." : "Reading the video for context and suggested answers…" }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-if="videoOverview" class="summary-section video-overview">
       <h4>Video overview</h4>

@@ -6,7 +6,8 @@ Help students revisit a video discussion and optionally understand it using vide
 
 ## Principle
 
-Bob generates a recap of the group's discussion, then enhances it with a separately styled video overview and suggested answers linked to threads, with video timestamps only when supported by video evidence. If video processing fails, a bounded text-only fallback may answer conceptual questions without creating a video overview. A new comment makes discussion-derived content stale. Bob regenerates it; the video overview can be reused. Failed generation never replaces a valid result.
+Bob generates a recap of the group's discussion, then enhances it with a separately styled video overview and suggested answers linked to threads. Answers may use video evidence and established general knowledge, with video timestamps only when supported by video evidence. Bob can regenerate suggested answers without
+changing the original recap or cached video overview. If video processing fails, a bounded text-only fallback may answer general questions without creating a video overview. A new comment makes discussion-derived content stale. Failed generation never replaces a valid result.
 
 ## Types
 
@@ -37,13 +38,14 @@ a set of Summaries with
   a topic Topic
   a version Number
   a generation Number
+  an enhancementGeneration Number
   an optional result SummaryResult
   a hadSummary Flag
   an enhanced Flag
   an optional videoOverview VideoOverview
 
 Rule: A generation saves only for its captured version and generation claim; a later request supersedes an earlier request.
-Rule: Enhancement saves only for the exact baseline identity, source fingerprint and version it enhanced.
+Rule: Enhancement saves only for the exact baseline identity, source fingerprint, version and enhancement generation it claimed. A later enhancement request supersedes an earlier request.
 Rule: Reading compares current source items with the saved fingerprint, so changed discussion is never returned as current.
 Rule: Invalidating advances the version and removes all discussion-derived text and answers. The video-only overview and enhancement preference remain.
 Rule: Existing results without source metadata or with an older recap format are stale until regenerated; cached video-only context remains available.
@@ -62,12 +64,13 @@ request(topic: Topic, items: SummaryItems, expectedVersion: Number) : returns (s
     returns summary
 
 enhance(topic: Topic, items: SummaryItems, source: VideoSource, expectedBaseline: String) : returns (summary: SummaryView)
-  where the baseline is absent or stale, the source is unsupported, evidence or references are invalid, generation fails, or the baseline or version changes
+  where the baseline is absent or stale, the source is unsupported, evidence or references are invalid, generation fails, or the baseline, version or enhancement generation changes
   then
     refuses SUMMARY_UNAVAILABLE "Could not enhance this overview."
-  where the exact current baseline is supplied and video analysis or conceptual-answer fallback succeeds
+  where the exact current baseline is supplied and video analysis or general-answer fallback succeeds
   then
-    retain the discussion recap unchanged; attach an optional video overview and supported suggested answers with thread identities; cite video timestamps only for video-supported answers; reuse an existing overview for the same video; remember that enhancement was enabled
+    retain the discussion recap unchanged; attach an optional video
+    overview and supported suggested answers with thread identities; cite video timestamps only for video-supported answers; reuse an existing overview for the same video; allow repeated enhancement of the same baseline; replace previous suggested answers only after successful generation; remember that enhancement was enabled
     returns summary
 
 invalidate(topic: Topic) : returns ()

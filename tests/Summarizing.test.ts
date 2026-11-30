@@ -246,7 +246,7 @@ test("older verification formats expose Enhance again without discarding discuss
   const summaries = new SummarizingConcept(db.db, async () => "Current recap [thread-1]", undefined, async () => videoResult());
   const baseline = (await summaries.request({ topic: "upgrade", items, expectedVersion: 0 })).summary;
   const enhanced = (await summaries.enhance({ topic: "upgrade", items, source, expectedBaseline: baseline.baselineId! })).summary;
-  expect(enhanced.enhancement?.format).toBe("bounded-video-fallback-v2");
+  expect(enhanced.enhancement?.format).toBe("bounded-video-fallback-v3");
   await db.db.collection("summarizing.summaries").updateOne({ _id: "upgrade" as any }, { $unset: { "result.enhancement.format": "" } });
   const upgraded = (await summaries._summary({ topic: "upgrade", items }))[0]!.summary;
   expect(upgraded.stale).toBe(false);
@@ -282,3 +282,54 @@ test("an older recap prompt enables regeneration while preserving cached video c
   expect(enhanced.enhancement?.suggestedAnswers[0]?.timestamps).toEqual([]);
   expect((await summaries._summary({ topic: "fallback", items }))[0]?.summary.enhancement?.suggestedAnswers).toHaveLength(1);
  });
+
+
+test("repeating enhancement replaces answers without changing recap or cached overview", async () => {
+  let calls = 0;
+  const summaries = new SummarizingConcept(db.db, async () => "Recap [thread-1]", undefined,
+    async () => ({ ...videoResult(), suggestedAnswers: [{ thread: "thread-1", text: `Answer ${++calls}`, timestamps: [] }] }));
+  const baseline = (await summaries.request({ topic: "repeat", items, expectedVersion: 0 })).summary;
+  const input = { topic: "repeat", items, source, expectedBaseline: baseline.baselineId! };
+  const first = (await summaries.enhance(input)).summary;
+  const second = (await summaries.enhance(input)).summary;
+  expect(calls).toBe(2);
+  expect(second.text).toBe(first.text);
+  expect(second.baselineId).toBe(first.baselineId);
+  expect(second.videoOverview).toEqual(first.videoOverview);
+  expect(second.enhancement?.suggestedAnswers[0]?.text).toBe("Answer 2");
+});
+
+test("later enhancement wins on the same baseline", async () => {
+  let start!: () => void;
+  let finish!: (value: ReturnType<typeof videoResult>) => void;
+  const started = new Promise<void>(resolve => { start = resolve; });
+  const pending = new Promise<ReturnType<typeof videoResult>>(resolve => { finish = resolve; });
+  let calls = 0;
+  const summaries = new SummarizingConcept(db.db, async () => "Recap [thread-1]", undefined,
+    async () => { if (++calls === 1) { start(); return pending; } return videoResult(); });
+  const baseline = (await summaries.request({ topic: "race", items, expectedVersion: 0 })).summary;
+  const input = { topic: "race", items, source, expectedBaseline: baseline.baselineId! };
+  const old = summaries.enhance(input);
+  await started;
+  const newer = (await summaries.enhance(input)).summary;
+  finish(videoResult());
+  await expect(old).rejects.toBeInstanceOf(SummaryUnavailable);
+  expect((await summaries._summary({ topic: "race", items }))[0]?.summary).toEqual(newer);
+});
+
+
+test("failed or empty regeneration keeps previous suggested answers", async () => {
+  let calls = 0;
+  const summaries = new SummarizingConcept(db.db, async () => "Recap [thread-1]", undefined, async () => {
+    if (++calls === 2) throw new Error("API failure");
+    if (calls === 3) return { ...videoResult(), suggestedAnswers: [] };
+    return videoResult();
+  });
+  const baseline = (await summaries.request({ topic: "keep-answers", items, expectedVersion: 0 })).summary;
+  const input = { topic: "keep-answers", items, source, expectedBaseline: baseline.baselineId! };
+  const first = (await summaries.enhance(input)).summary;
+  for (let i = 0; i < 2; i++) {
+    await expect(summaries.enhance(input)).rejects.toBeInstanceOf(SummaryUnavailable);
+    expect((await summaries._summary({ topic: "keep-answers", items }))[0]?.summary).toEqual(first);
+  }
+});

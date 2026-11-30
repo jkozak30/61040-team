@@ -220,7 +220,7 @@ Concrete types:
 - `liveVideo(snapshot: Watching.WatchSnapshot, entry: Watching.VideoEntry) : (live: Flag)` — [Discussion](../design/compositions/Discussion.md), line 81.
 - `playbackCommand(entry: Watching.VideoEntry, expectedRevision: Number, operation: String, position?: Number, offset?: Number) : Watching.PlaybackCommand` — [Watch](../design/compositions/Watch.md), line 100.
 - `roomSubject(subject: SessionSubject) : RoomIdentity` — [Rooms](../design/compositions/Rooms.md), line 78.
-- `summaryVideoSource(entries: Watching.VideoList, entry: Watching.VideoEntry) : (source: MediaSource)` — [Summary](../design/compositions/Summary.md), line 38.
+- `summaryVideoSource(entries: Watching.VideoList, entry: Watching.VideoEntry) : (source: MediaSource)` — [Summary](../design/compositions/Summary.md), line 46.
 - `watchIdentity(subject: SessionSubject) : SessionSubject` — [Rooms](../design/compositions/Rooms.md), line 72.
 - `watchLive(snapshot: Watching.WatchSnapshot) : (live: Flag)` — [Watch](../design/compositions/Watch.md), line 94.
 - `watchRevision(snapshot: Watching.WatchSnapshot) : Number` — [Watch](../design/compositions/Watch.md), line 97.
@@ -1849,7 +1849,7 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 34.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session)
@@ -1861,7 +1861,7 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 34.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Enhance
@@ -1879,7 +1879,7 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 34.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when Summarizing.enhance (expectedBaseline, items, source, topic: entry, summary), asked by Summary.Enhance:allowed#2
@@ -1893,7 +1893,7 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 34.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Enhance
@@ -1908,7 +1908,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 32.
+- Covered by [Summary](../design/compositions/Summary.md), line 40.
 
 ```reaction
 when RequestBoundary.request (entry, participant, path: "/summary/read", requestId, room, session)
@@ -1920,7 +1920,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 32.
+- Covered by [Summary](../design/compositions/Summary.md), line 40.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Read
@@ -1935,7 +1935,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 32.
+- Covered by [Summary](../design/compositions/Summary.md), line 40.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Read
@@ -1952,7 +1952,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 32.
+- Covered by [Summary](../design/compositions/Summary.md), line 40.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Read
@@ -1969,7 +1969,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 33.
+- Covered by [Summary](../design/compositions/Summary.md), line 41.
 
 ```reaction
 when RequestBoundary.request (entry, participant, path: "/summary/request", requestId, room, session)
@@ -1981,7 +1981,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 33.
+- Covered by [Summary](../design/compositions/Summary.md), line 41.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Request
@@ -1998,7 +1998,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 33.
+- Covered by [Summary](../design/compositions/Summary.md), line 41.
 
 ```reaction
 when Summarizing.request (expectedVersion: version, items, topic: entry, summary), asked by Summary.Request:allowed#2
@@ -2012,7 +2012,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 33.
+- Covered by [Summary](../design/compositions/Summary.md), line 41.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Request

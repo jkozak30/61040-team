@@ -47,7 +47,27 @@ Testing progress:
 
 ## (post-meeting) Plans and Decisions
 
-TODO
+<!-- TODO
 
 plans for next week and decisions made
+ -->
+
+- **Video overview potential improvements:**
+  - add re-trigger for suggested answers
+  - testing for answering general questions
+    - prompt to use timestamps
+  - not imposing super strict timeout
+  - ai general knowledge is ok
+- **Interaction improvement:** enter for discussion post, shift+enter for newline
+- **New features to consider:**
+  - being able to name rooms/streams (ex. "exam 1 study session")
+  - being able to delete videos from list, but only if no comments
+  - tutorial for stream page usage (overlay)
+  - **Auto-scrolling:** 
+    - if scrolling without video playing, have auto-track
+    - if scrolling while playing, keep user preference
+    - popup new messages (below/above)
+- **Cases to consider:**
+  - guests with repeat display names
+  - **clearer livestream workflow:** maybe auto-join live, maybe not auto-start live
 

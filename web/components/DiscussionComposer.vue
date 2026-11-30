@@ -20,6 +20,13 @@ const draft = computed({
 });
 const posting = ref(false);
 const error = ref("");
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== "Enter" || event.shiftKey ||
+      event.isComposing || event.keyCode === 229) return;
+
+  event.preventDefault();
+  if (!event.repeat) void post();
+}
 async function post() {
   const entry = props.entry;
   const text = draft.value.trim();
@@ -56,8 +63,9 @@ async function post() {
     <form class="comment-composer" @submit.prevent="post">
       <label class="comment-editor">
         <span class="visually-hidden">New comment</span>
-        <span aria-hidden="true" class="comment-measure">{{ draft + ' ' }}</span>
-        <textarea v-model="draft" rows="2" maxlength="2000" :disabled="posting" />
+        <span aria-hidden="true" class="comment-measure">{{ draft + '\n ' }}</span>
+        <textarea v-model="draft" rows="2" maxlength="2000"
+          :disabled="posting" @keydown="onKeydown" />
       </label>
       <button class="reply-icon" type="submit" aria-label="Post comment" title="Post comment"
         :disabled="posting || !draft.trim() || position === undefined">
@@ -78,7 +86,7 @@ h3 span { font-variant-numeric: tabular-nums; }
   grid-area: 1 / 1;
   min-width: 0;
   min-height: calc(2.8em + 0.8rem + 2px);
-  padding: 0.4rem 2.6rem 0.4rem 0.5rem;
+  padding: 0.4rem 0.5rem 0.8rem;
   border: 1px solid var(--outline);
   border-radius: 0.25rem;
   font: inherit;

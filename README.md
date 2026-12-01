@@ -24,8 +24,8 @@ This repo contains the 6.1040 final team project of Julia Kozak, Hunter Liao, an
   - [Tests](./docs/f5.md#tests)
   - [Updated Designs](./docs/f5.md#updated-designs)
   - [Updated Development Plan](./docs/f5.md#updated-development-plan)
-  - [Deployed App](https://watchparty.mit-sdg.dev/) -- TODO
-  - Screen Recording -- TODO
+  - [Deployed App](https://watchparty.mit-sdg.dev/)
+  - [Screen Recording](https://youtu.be/Svr9dgzl6kw)
 
 ## General Setup Instructions
 

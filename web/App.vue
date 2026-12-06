@@ -55,6 +55,9 @@ watch(page, (value) => {
 const showSignIn = ref(false);
 
 const addingVideo = ref<SavedRooms[number]>();
+const lastHistoryEntry = ref<VideoEntry>();
+const historyCanStart = ref(false);
+watch(addingVideo, () => { lastHistoryEntry.value = undefined; historyCanStart.value = false; });
 
 async function addHistoryVideo(videoId: string, previewTitle?: string) {
   const saved = addingVideo.value;
@@ -64,7 +67,24 @@ async function addHistoryVideo(videoId: string, previewTitle?: string) {
   if ("error" in opened) throw new Error(opened.error);
   const added = await api.watch["add-video"]({ ...membership, videoId, previewTitle });
   if ("error" in added) throw new Error(added.error);
+  lastHistoryEntry.value = added.entry;
+  const current = await api.watch.read({ ...membership, afterRevision: 0 }).catch(() => null);
+  historyCanStart.value = !!current && !("error" in current) && current.isOwner && !current.watch.snapshot.activeEntry && !current.watch.snapshot.endedAt;
   void run(loadSavedRooms);
+}
+
+async function startHistoryVideo() {
+  const saved = addingVideo.value;
+  const entry = lastHistoryEntry.value;
+  if (!saved || !entry || !historyCanStart.value) throw new Error("No video to start.");
+  const reopened = await api.rooms.reopen({ room: saved.room });
+  if ("error" in reopened) throw new Error(reopened.error);
+  const started = await api.watch.start({ room: saved.room, participant: reopened.participant, entry });
+  if ("error" in started) throw new Error(started.error);
+  historyCanStart.value = false;
+  localEntry.value = entry;
+  shared.value = true;
+  room.value = reopened;
 }
 
 function clearInvite() {
@@ -579,7 +599,7 @@ onMounted(() => void run(refreshIdentity));
         </div>
       </section>
     </div>
-    <AddVideoDialog v-if="addingVideo" :save="addHistoryVideo" @close="addingVideo = undefined" />
+    <AddVideoDialog v-if="addingVideo" :save="addHistoryVideo" :can-start-live="historyCanStart" :start-live="startHistoryVideo" @close="addingVideo = undefined" />
     <dialog ref="leaveDialog" class="leave-dialog watch-dialog" aria-labelledby="leave-heading" :aria-describedby="leaveWarning ? 'leave-warning' : undefined"
       @cancel.prevent="answerDeparture(false)">
       <h2 id="leave-heading" class="watch-dialog-title">{{ departureTitle }}</h2>

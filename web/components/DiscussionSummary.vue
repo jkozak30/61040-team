@@ -4,15 +4,20 @@ import ScrollCues from "./ScrollCues.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 const props = defineProps<{ room: string; participant: string; entry: string; revision?: number }>();
 const emit = defineEmits<{ openThread: [thread: string]; seekVideo: [timestamp: number]; expanded: [boolean] }>();
-const expanded = ref(false);
-watch(expanded, value => emit("expanded", value));
+const expanded = ref(true);
+const revealed = ref(false);
+const ready = ref(false);
+const opening = ref(false);
+watch(expanded, value => emit("expanded", value), { immediate: true });
 const overviewBody = ref<HTMLElement>();
 type Overview = { videoId: string; text: string; generatedAt: string };
 type Enhancement = { videoOverview?: Overview; suggestedAnswers: { thread: string; text: string; timestamps: number[] }[]; generatedAt: string };
 type Summary = { text?: string; referencedThreads?: string[]; generatedAt?: string; baselineId?: string; stale: boolean; staleReason?: "discussion" | "format"; enhanced: boolean; videoOverview?: Overview; enhancement?: Enhancement };
 const summary = ref<Summary | null>(null);
 const videoOverview = computed(() => summary.value?.videoOverview ?? summary.value?.enhancement?.videoOverview);
-const threads = ref<{ thread: string; anchor: number }[]>([]);
+const threads = ref<{ thread: string; anchor: number; messages?: { text: string; deletedAt?: string }[] }[]>([]);
+const hasDiscussion = computed(() => threads.value.some(thread =>
+  thread.messages?.some(message => !message.deletedAt && !!message.text.trim())));
 const phase = ref<"discussion" | "video" | null>(null);
 const busy = computed(() => phase.value !== null);
 const error = ref("");
@@ -58,9 +63,25 @@ async function read() {
     if (at === token) {
       summary.value = result.summary ?? null;
       threads.value = discussion.threads ?? [];
+      ready.value = true;
+      return true;
     }
   }
   catch (e) { if (at === token) error.value = e instanceof Error ? e.message : String(e); }
+  return false;
+}
+async function showSummary() {
+  if (opening.value || busy.value) return;
+  const entry = props.entry;
+  opening.value = true;
+  error.value = "";
+  try {
+    const current = await read();
+    if (!current || entry !== props.entry) return;
+    if (needsGeneration.value && !hasDiscussion.value) return;
+    revealed.value = true;
+    if (needsGeneration.value) await generate();
+  } finally { opening.value = false; }
 }
 function active(at: number, entry: string) { return at === generation && entry === props.entry; }
 async function enhanceCurrent(at: number, entry: string) {
@@ -71,7 +92,7 @@ async function enhanceCurrent(at: number, entry: string) {
   if (active(at, entry) && !summary.value?.stale && summary.value?.baselineId === baseline) { token++; summary.value = result.summary ?? null; }
 }
 async function generate() {
-  if (busy.value) return;
+  if (busy.value || !ready.value || !hasDiscussion.value) return;
   const entry = props.entry;
   const at = ++generation;
   token++; phase.value = "discussion"; error.value = "";
@@ -82,9 +103,7 @@ async function generate() {
     }
   } catch {
     if (active(at, entry)) {
-      error.value = phase.value === "video"
-        ? "The discussion overview is ready, but video enhancement failed. You can retry Enhance with video."
-        : "Could not generate the discussion overview. Please try again.";
+      error.value = "Could not generate the discussion overview. Please try again.";
       await read();
     }
   } finally { if (active(at, entry)) phase.value = null; }
@@ -106,15 +125,15 @@ function openThread(thread: string) {
   const found = threads.value.find((item) => item.thread === thread);
   if (found) emit("openThread", found.thread);
 }
-watch(() => props.entry, () => { token++; generation++; phase.value = null; summary.value = null; threads.value = []; error.value = ""; void read(); });
+watch(() => props.entry, () => { token++; generation++; phase.value = null; revealed.value = false; ready.value = false; summary.value = null; threads.value = []; error.value = ""; void read(); });
 watch(() => props.revision, () => {
   // Ignore pending generation responses after a local discussion change.
-  token++; generation++; phase.value = null; error.value = "";
+  token++; generation++; phase.value = null; error.value = ""; ready.value = false;
   // Hide local changes immediately; the server rechecks all remote changes on read.
   if (summary.value) summary.value = { stale: true, enhanced: summary.value.enhanced, videoOverview: videoOverview.value };
   void read();
 });
-onMounted(() => { void read(); poll = setInterval(() => { void read(); }, 2000); });
+onMounted(() => { void read(); poll = setInterval(() => { if (!busy.value && !opening.value) void read(); }, 2000); });
 onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); });
 </script>
 <template>
@@ -128,8 +147,13 @@ onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); })
     </button>
     <div class="overview-collapse" :class="{ expanded }" :inert="!expanded">
       <div class="overview-clip"><ScrollCues class="overview-scroll" :target="overviewBody" tone="warm" label="AI overview"><div ref="overviewBody" class="overview-body" tabindex="0" aria-label="AI overview content">
-    <button v-if="phase === 'discussion' || (!busy && needsGeneration)" class="generate-overview" type="button" :disabled="busy" @click="generate">{{ phase === 'video' ? 'Enhancing with video…' : phase === 'discussion' ? 'Generating…' : summary ? 'Regenerate overview' : 'Generate overview' }}</button>
+    <button v-if="!revealed" class="generate-overview" type="button" :disabled="opening || (!ready && !error) || (ready && needsGeneration && !hasDiscussion)" @click="showSummary">{{ opening ? 'Loading summary…' : !ready ? (error ? 'Retry summary' : 'Loading…') : needsGeneration ? (summary ? 'Update summary' : 'Generate summary') : 'View summary' }}</button>
+    <p v-if="ready && needsGeneration && !hasDiscussion && !revealed" class="overview-empty">Add a discussion comment to generate a summary.</p>
+    <p v-if="error && !revealed" role="alert">{{ error }}</p>
+    <template v-if="revealed">
+    <button v-if="phase === 'discussion' || (!busy && needsGeneration)" class="generate-overview" type="button" :disabled="busy || !ready || !hasDiscussion" @click="generate">{{ phase === 'video' ? 'Enhancing with video…' : phase === 'discussion' ? 'Generating…' : summary ? 'Update summary' : 'Generate summary' }}</button>
     <button v-else-if="phase === 'video' || canEnhance" class="generate-overview enhance-action" type="button" :disabled="busy" @click="enhance">{{ phase === 'video' ? (summary?.enhancement ? 'Regenerating answers…' : 'Enhancing with video…') : summary?.enhancement ? 'Regenerate answers' : 'Enhance with video' }}</button>
+    <p v-if="canEnhance && !busy" class="overview-empty">Enhance with video for a video overview and suggested answers. AI additions appear in blue.</p>
     <p v-if="phase === 'video'" class="overview-empty" role="status">{{ summary?.enhancement ? "Generating new answers. Previous answers remain available while the discussion is current." : "Reading the video for context and suggested answers…" }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-if="videoOverview" class="summary-section video-overview">
@@ -181,6 +205,7 @@ onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); })
     </div>
     <p v-else-if="summary?.stale" class="overview-empty stale-notice" role="status"><template v-if="summary.staleReason === 'format'">Regenerate overview to use the updated summary format.</template><template v-else>Discussion changed. Regenerate overview to see an updated recap{{ summary.enhanced ? ' and suggested answers' : '' }}.</template></p>
     <p v-else class="overview-empty">No AI overview yet. Add discussion comments, then generate one.</p>
+    </template>
       </div></ScrollCues></div>
     </div>
   </section>
@@ -263,6 +288,9 @@ small { font-size: 0.7rem; opacity: 0.85; }
   background: linear-gradient(110deg, #82652e, #815039 52%, #79552f);
   color: #fff;
   border: 1px solid #fff;
+  outline: 1px solid #fff;
+  outline-offset: 2px;
+  margin: 3px;
   font-weight: 800;
   box-shadow: 0 0 2px #ffffff52, 0 0 6px #ffffff24;
 }
@@ -270,6 +298,9 @@ small { font-size: 0.7rem; opacity: 0.85; }
   background: linear-gradient(110deg, #957538, #955e42 52%, #8b6338);
   color: #fff;
   border-color: #fff;
+}
+.watch-page button.generate-overview:not(.gradient-button):disabled {
+  background: var(--raised); color: var(--muted); border-color: var(--outline); outline-color: var(--outline); box-shadow: none;
 }
 .video-overview { color: #a9ddf2; }
 .video-overview p { margin: 0; white-space: pre-wrap; }

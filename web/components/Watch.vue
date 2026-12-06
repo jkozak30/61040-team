@@ -35,6 +35,7 @@ const connection = props.connection ?? crypto.randomUUID() as NonNullable<typeof
 const state = ref<WatchRead>();
 const localEntry = ref<VideoEntry | undefined>(props.initialEntry);
 const addingVideo = ref(false);
+const lastAddedEntry = ref<VideoEntry>();
 const seekDraft = ref<number>();
 const draggingSeek = ref(false);
 const currentTime = ref(0);
@@ -129,6 +130,7 @@ function holdSeek(position: number) {
 const snapshot = computed(() => state.value?.watch.snapshot);
 const shared = ref(props.initialShared);
 const watchEnded = computed(() => !!snapshot.value?.endedAt);
+const canStartLive = computed(() => !!state.value?.isOwner && !!snapshot.value && !snapshot.value.activeEntry && !watchEnded.value);
 const live = computed(() => !!snapshot.value?.activeEntry && !watchEnded.value);
 const localPlayback = computed(() => !shared.value || !live.value);
 const choosingOwner = ref(false);
@@ -183,7 +185,7 @@ watch(discussionOpen, async (open) => {
   animation.cancel();
   if (discussionAnimation === animation) discussionAnimation = undefined;
 });
-const summaryOpen = ref(false);
+const summaryOpen = ref(true);
 const roomSidebar = ref<HTMLElement>();
 const overviewPanel = ref<HTMLElement>();
 const composerSlot = ref<HTMLElement>();
@@ -825,6 +827,7 @@ function keyboard(event: KeyboardEvent) {
 async function addVideo(videoId: string, previewTitle?: string) {
   const result = await api.watch["add-video"]({ ...membership, videoId, previewTitle });
   if ("error" in result) throw new Error(result.error);
+  lastAddedEntry.value = result.entry;
   await refresh().catch(() => { networkError.value = "Could not refresh the video list. Retrying..."; });
 }
 
@@ -836,18 +839,20 @@ async function joinShared() {
   syncPlayer();
 }
 
+async function beginLiveWatch(entry: VideoEntry) {
+  const result = await api.watch.start({ ...membership, entry });
+  if ("error" in result) throw new Error("Could not start a live watch.");
+  await refresh(true);
+  await joinShared();
+}
 function startWatch() {
   const entry = activeEntry.value;
   if (!entry) return;
-  return run(async () => {
-    const result = await api.watch.start({ ...membership, entry });
-    if ("error" in result) {
-      error.value = "Could not start a live watch.";
-      return;
-    }
-    await refresh(true);
-    await joinShared();
-  });
+  return run(() => beginLiveWatch(entry));
+}
+async function startAddedVideo() {
+  if (!lastAddedEntry.value || !canStartLive.value) throw new Error("A live watch cannot be started here.");
+  await beginLiveWatch(lastAddedEntry.value);
 }
 
 function transferOwnership() {
@@ -970,9 +975,13 @@ onBeforeUnmount(() => {
       <p v-if="networkError" role="status">{{ networkError }}</p>
 
       <template v-if="state">
-        <p v-if="!videoId">
-          {{ state?.isOwner ? "Add a YouTube video to the room." : "Waiting for the owner to add a video." }}
-        </p>
+        <div v-if="!videoId" class="player-frame">
+          <div class="player empty-player">
+            <p>No videos have been added yet.</p>
+            <button v-if="state.isOwner" class="gradient-button live-watch-button" type="button" @click="addingVideo = true">Add video +</button>
+            <p v-else class="empty-player-help">Waiting for the owner to add a video.</p>
+          </div>
+        </div>
         <div v-show="videoId" class="player-frame">
           <div ref="playerHost" class="player" />
         </div>
@@ -1070,7 +1079,7 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <button v-if="state.isOwner" class="add-video gradient-button" type="button" @click="addingVideo = true">Add video +</button>
-        <AddVideoDialog v-if="addingVideo" :save="addVideo" @close="addingVideo = false" />
+        <AddVideoDialog v-if="addingVideo" :save="addVideo" :can-start-live="canStartLive" :start-live="startAddedVideo" @close="addingVideo = false" />
         </div></div></div>
       </section>
       <section :class="{ 'section-closed': !participantsOpen }" aria-labelledby="participants-heading">
@@ -1193,6 +1202,9 @@ onBeforeUnmount(() => {
   background: #080c13;
   overflow: hidden;
 }
+.empty-player { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.5rem; text-align: center; }
+.empty-player p { margin: 0; }
+.empty-player-help { font-size: 0.85rem; }
 .player :deep(iframe) { display: block; width: 100%; height: 100%; border: 0; }
 .sidebar-divider { grid-column: 2; grid-row: 2; align-self: stretch; cursor: col-resize; touch-action: none; background: var(--surface); position: relative; }
 .sidebar-divider::after { content: ""; position: absolute; inset: 0 3px; background: var(--line); transition: background-color 160ms ease; }

@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   live: boolean;
   participantColors: ReadonlyMap<string, string>;
   focusRequest?: DiscussionFocus;
+  aiAnswerThreads?: string[];
   revision: number;
   activity: number;
   seekRevision: number;
@@ -22,7 +23,7 @@ const props = withDefaults(defineProps<{
   contentVisible?: boolean;
 }>(), { expanded: true });
 const contentShown = computed(() => props.contentVisible ?? props.expanded);
-const emit = defineEmits<{ seek: [number]; changed: []; toggle: [] }>();
+const emit = defineEmits<{ seek: [number]; changed: []; toggle: []; openAnswer: [thread: string] }>();
 const threads = ref<DiscussionThread[]>([]);
 const busy = ref(false);
 const error = ref("");
@@ -285,7 +286,13 @@ onBeforeUnmount(() => { window.removeEventListener("blur", followPlayerFocus); c
         <DiscussionMessage v-for="message in thread.messages.filter((message) => message.parent === null)"
           :key="message.message" :message="message" :replies="replies" :participant="participant"
           :participant-colors="participantColors" :busy="busy" :selected-message="selectedMessage" :anchor="thread.anchor"
-          @seek="selectedThread = undefined; emit('seek', $event)" @reply="postReply" @edit="editMessage" @delete="askDelete" />
+          @seek="selectedThread = undefined; emit('seek', $event)" @reply="postReply" @edit="editMessage" @delete="askDelete">
+        <template v-if="aiAnswerThreads?.includes(thread.thread)" #trailing-reply>
+        <div class="ai-answer-note">
+          <button class="ai-answer-link" type="button" @click="emit('openAnswer', thread.thread)">View AI-suggested answers <span aria-hidden="true">↗</span></button>
+        </div>
+        </template>
+        </DiscussionMessage>
           </div></div>
         </div>
       </div>
@@ -350,4 +357,7 @@ header h3 { margin: 0; }
 .discussion-toggle svg { width: 0.65em; height: 0.65em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: transform 160ms ease; }
 .discussion-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .discussion-toggle svg { transition: none; } }
+.ai-answer-note { margin: 0; padding: 0.5rem 0.65rem; border: 1px solid #93cde64d; border-radius: 0.4rem; background: #6299bc12; }
+.watch-page button.ai-answer-link:not(.gradient-button) { display: inline; padding: 0; min-height: 0; border: 0; box-shadow: none; background: transparent; color: #93cde6; font-size: 0.8rem; font-weight: 600; text-align: left; }
+.watch-page button.ai-answer-link:not(.gradient-button):hover { color: #c5ebfb; text-decoration: underline; background: transparent; box-shadow: none; }
 </style>

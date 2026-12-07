@@ -20,10 +20,7 @@ stored separately; the original recap is unchanged. Answers cite supplied thread
 identities and include video timestamps only when supported by the video. Unsupported evidence is omitted. Failed enhancement
 preserves a valid baseline. Baseline identity and version checks reject late results.
 
-Regenerate builds a fresh discussion recap. Enhancement is always
-a separate, explicit user request for that exact baseline; it never
-runs automatically. A cached overview of the same video is reused
-verbatim; the video is still supplied when producing new answers.
+Generate or Update summary builds a fresh discussion recap, renders that intermediate result, then invokes enhancement for that exact baseline in sequence from the frontend. If recap generation fails or the entry changes, enhancement does not start. If enhancement fails, the recap is retained and Enhance with video remains available for retry. Viewing an already current summary does not automatically invoke enhancement. A cached overview of the same video is reused verbatim; the video is still supplied when producing new answers.
 
 The UI shows Generate or Regenerate for absent or stale recaps,
 Enhance with video for current unenhanced recaps, and Regenerate
@@ -54,3 +51,5 @@ general factual counting questions may use established knowledge. Answers for un
 or nonlocal wording timestamps are omitted. Answers for unrelated message IDs, incompatible evidence kinds, or nonlocal wording timestamps are omitted. No follow-up clip requests are made. The video request has a 120-second deadline and uses Gemini 3.5 Flash-Lite by default, with minimal thinking and short output. A transient failure, timeout, unavailable model, or malformed response can trigger one text-only fallback with a separate 45-second deadline; there are no repeated video attempts. The fallback uses verified discussion context, the source title, and any cached video overview to answer suitable general factual and conceptual questions. It does not create a video overview or fabricate video evidence. A successful fallback may save answers without a video overview; if no supported answers are available, enhancement fails and remains retryable. Older answer formats are hidden so Enhance becomes available again, retaining the discussion recap and cached video overview.
 
 Each recap bullet represents one coherent topic or tightly related question group. Closely related observations or follow-ups may be combined when they develop the same point or need the same explanation; independent topics are not merged merely because they concern the same video. A recap from an older prompt format returns a format-stale marker, enabling regeneration without changing discussion messages. Cached video-only context is retained.
+
+Threads with current suggested answers show a small blue View AI-suggested answers link after their messages. This opens and reveals the AI overview, scrolls its own content area to the matching answer, and highlights it without seeking the video. Both directions use the existing thread identities; answers remain AI overview data and are not inserted as discussion posts. Stale answers and entry changes remove these links. This navigation does not itself generate or enhance a summary.

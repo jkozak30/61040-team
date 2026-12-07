@@ -122,7 +122,7 @@ watch(() => props.message.deletedAt, (deleted) => {
         </form>
       </div>
     </article>
-    <ul v-if="replies.get(message.message)?.length">
+    <ul v-if="replies.get(message.message)?.length || $slots['trailing-reply']">
       <li v-for="child in replies.get(message.message)" :key="child.message">
         <DiscussionMessage :message="child" :replies="replies" :participant="participant"
           :participant-colors="participantColors" :busy="busy" :selected-message="selectedMessage" :anchor="anchor"
@@ -130,6 +130,7 @@ watch(() => props.message.deletedAt, (deleted) => {
           @edit="(message, text) => emit('edit', message, text)"
           @delete="emit('delete', $event)" />
       </li>
+      <li v-if="$slots['trailing-reply']" class="ai-reply-branch"><slot name="trailing-reply" /></li>
     </ul>
   </div>
 </template>

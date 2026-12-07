@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { parseDiscussionSummary, cleanSummaryText } from "../summary-format.ts";
 import ScrollCues from "./ScrollCues.vue";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-const props = defineProps<{ room: string; participant: string; entry: string; revision?: number }>();
-const emit = defineEmits<{ openThread: [thread: string]; seekVideo: [timestamp: number]; expanded: [boolean] }>();
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+const props = defineProps<{ room: string; participant: string; entry: string; revision?: number; answerFocus?: { entry: string; thread: string; id: number } }>();
+const emit = defineEmits<{ openThread: [thread: string]; seekVideo: [timestamp: number]; expanded: [boolean]; answersAvailable: [value: { entry: string; threads: string[] }] }>();
 const expanded = ref(true);
 const revealed = ref(false);
 const ready = ref(false);
 const opening = ref(false);
+const focusing = ref(false);
 watch(expanded, value => emit("expanded", value), { immediate: true });
 const overviewBody = ref<HTMLElement>();
 type Overview = { videoId: string; text: string; generatedAt: string };
@@ -23,6 +24,42 @@ const busy = computed(() => phase.value !== null);
 const error = ref("");
 const needsGeneration = computed(() => !summary.value || summary.value.stale || !summary.value.text);
 const canEnhance = computed(() => !!summary.value && !summary.value.stale && !!summary.value.baselineId && !!summary.value.text);
+const currentAnswerThreads = computed(() => summary.value && !summary.value.stale
+  ? [...new Set(summary.value.enhancement?.suggestedAnswers.map(answer => answer.thread) ?? [])] : []);
+watch([() => props.entry, currentAnswerThreads], ([entry, threads]) => {
+  emit("answersAvailable", { entry, threads });
+}, { immediate: true, flush: "post" });
+const highlightedAnswer = ref<string>();
+let answerTimer: ReturnType<typeof setTimeout> | undefined;
+let focusTurn = 0;
+async function focusAnswer() {
+  const request = props.answerFocus;
+  if (!request || request.entry !== props.entry) return;
+  const turn = ++focusTurn;
+  focusing.value = true;
+  try {
+    const wasCollapsed = !expanded.value;
+    expanded.value = true;
+    revealed.value = true;
+    if (!await read() || turn !== focusTurn || props.entry !== request.entry) return;
+    await nextTick();
+    if (wasCollapsed && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      await new Promise(resolve => setTimeout(resolve, 230));
+    }
+    if (turn !== focusTurn || props.entry !== request.entry || !currentAnswerThreads.value.includes(request.thread)) return;
+    const body = overviewBody.value;
+    const answer = [...(body?.querySelectorAll<HTMLElement>("[data-answer-thread]") ?? [])]
+      .find(element => element.dataset.answerThread === request.thread);
+    if (!body || !answer) return;
+    highlightedAnswer.value = request.thread;
+    clearTimeout(answerTimer);
+    answer.focus({ preventScroll: true });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    body.scrollTo({ top: Math.max(0, body.scrollTop + answer.getBoundingClientRect().top - body.getBoundingClientRect().top - 8), behavior: reduced ? "instant" : "smooth" });
+    answerTimer = setTimeout(() => { highlightedAnswer.value = undefined; }, 4000);
+  } finally { if (turn === focusTurn) focusing.value = false; }
+}
+watch(() => props.answerFocus?.id, () => { void focusAnswer(); });
 let token = 0;
 let generation = 0;
 let poll: ReturnType<typeof setInterval> | undefined;
@@ -86,7 +123,7 @@ async function showSummary() {
 function active(at: number, entry: string) { return at === generation && entry === props.entry; }
 async function enhanceCurrent(at: number, entry: string) {
   const baseline = summary.value?.baselineId;
-  if (!baseline || summary.value?.stale) return;
+  if (!active(at, entry) || !baseline || summary.value?.stale) return;
   phase.value = "video";
   const result = await post("/summary/enhance", entry, { expectedBaseline: baseline });
   if (active(at, entry) && !summary.value?.stale && summary.value?.baselineId === baseline) { token++; summary.value = result.summary ?? null; }
@@ -96,14 +133,21 @@ async function generate() {
   const entry = props.entry;
   const at = ++generation;
   token++; phase.value = "discussion"; error.value = "";
+  let discussionReady = false;
   try {
     const result = await post("/summary/request", entry);
     if (active(at, entry)) {
       token++; summary.value = result.summary ?? null;
+      discussionReady = true;
+      // Render the useful recap before starting the slower optional video request.
+      await nextTick();
+      if (active(at, entry) && canEnhance.value) await enhanceCurrent(at, entry);
     }
   } catch {
     if (active(at, entry)) {
-      error.value = "Could not generate the discussion overview. Please try again.";
+      error.value = discussionReady
+        ? "Your discussion summary is ready, but video enhancement failed. Use Enhance with video to retry."
+        : "Could not generate the discussion overview. Please try again.";
       await read();
     }
   } finally { if (active(at, entry)) phase.value = null; }
@@ -125,7 +169,7 @@ function openThread(thread: string) {
   const found = threads.value.find((item) => item.thread === thread);
   if (found) emit("openThread", found.thread);
 }
-watch(() => props.entry, () => { token++; generation++; phase.value = null; revealed.value = false; ready.value = false; summary.value = null; threads.value = []; error.value = ""; void read(); });
+watch(() => props.entry, () => { focusTurn++; focusing.value = false; clearTimeout(answerTimer); highlightedAnswer.value = undefined; token++; generation++; phase.value = null; revealed.value = false; ready.value = false; summary.value = null; threads.value = []; error.value = ""; void read(); });
 watch(() => props.revision, () => {
   // Ignore pending generation responses after a local discussion change.
   token++; generation++; phase.value = null; error.value = ""; ready.value = false;
@@ -133,8 +177,8 @@ watch(() => props.revision, () => {
   if (summary.value) summary.value = { stale: true, enhanced: summary.value.enhanced, videoOverview: videoOverview.value };
   void read();
 });
-onMounted(() => { void read(); poll = setInterval(() => { if (!busy.value && !opening.value) void read(); }, 2000); });
-onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); });
+onMounted(() => { void read(); poll = setInterval(() => { if (!busy.value && !opening.value && !focusing.value) void read(); }, 2000); });
+onBeforeUnmount(() => { focusTurn++; clearTimeout(answerTimer); token++; generation++; if (poll) clearInterval(poll); });
 </script>
 <template>
   <section class="summary-panel">
@@ -153,8 +197,8 @@ onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); })
     <template v-if="revealed">
     <button v-if="phase === 'discussion' || (!busy && needsGeneration)" class="generate-overview" type="button" :disabled="busy || !ready || !hasDiscussion" @click="generate">{{ phase === 'video' ? 'Enhancing with video…' : phase === 'discussion' ? 'Generating…' : summary ? 'Update summary' : 'Generate summary' }}</button>
     <button v-else-if="phase === 'video' || canEnhance" class="generate-overview enhance-action" type="button" :disabled="busy" @click="enhance">{{ phase === 'video' ? (summary?.enhancement ? 'Regenerating answers…' : 'Enhancing with video…') : summary?.enhancement ? 'Regenerate answers' : 'Enhance with video' }}</button>
-    <p v-if="canEnhance && !busy" class="overview-empty">Enhance with video for a video overview and suggested answers. AI additions appear in blue.</p>
-    <p v-if="phase === 'video'" class="overview-empty" role="status">{{ summary?.enhancement ? "Generating new answers. Previous answers remain available while the discussion is current." : "Reading the video for context and suggested answers…" }}</p>
+    <p v-if="canEnhance && !busy" class="overview-empty">AI additions appear in blue. Use the yellow links to revisit the discussion and blue timestamps to revisit video evidence.</p>
+    <p v-if="phase === 'video'" class="overview-empty" role="status">{{ summary?.enhancement ? "Generating new answers. Previous answers remain available while the discussion is current." : "Discussion summary ready. Reading the video for context and suggested answers…" }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <section v-if="videoOverview" class="summary-section video-overview">
       <h4>Video overview</h4>
@@ -172,7 +216,7 @@ onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); })
                 <button v-for="thread in item.references" :key="thread" type="button" class="citation-link discussion-citation"
                   :aria-label="`Open thread at ${threadTime(thread)}`" @click="openThread(thread)">{{ threadTime(thread) }}</button>
               </span>
-              <p v-for="(answer, answerIndex) in item.answers" :key="answerIndex" class="answer-addition">
+              <p v-for="(answer, answerIndex) in item.answers" :key="answerIndex" class="answer-addition" :class="{ 'answer-focused': highlightedAnswer === answer.thread }" :data-answer-thread="answer.thread" tabindex="-1">
                 <small class="answer-label">Suggested answer</small>
                 {{ cleanSummaryText(answer.text) }}
                 <span class="inline-citations">
@@ -185,7 +229,7 @@ onBeforeUnmount(() => { token++; generation++; if (poll) clearInterval(poll); })
           </ul>
           <p v-else class="overview-empty">No additional discussion points.</p>
           <template v-if="section.title === 'Still open'">
-            <p v-for="(answer, index) in sectionData.unmatched" :key="index" class="answer-addition">
+            <p v-for="(answer, index) in sectionData.unmatched" :key="index" class="answer-addition" :class="{ 'answer-focused': highlightedAnswer === answer.thread }" :data-answer-thread="answer.thread" tabindex="-1">
               <small class="answer-label">Suggested answer</small>
               {{ cleanSummaryText(answer.text) }}
               <span class="inline-citations">
@@ -305,6 +349,10 @@ small { font-size: 0.7rem; opacity: 0.85; }
 .video-overview { color: #a9ddf2; }
 .video-overview p { margin: 0; white-space: pre-wrap; }
 .summary-section .answer-addition { color: #a9ddf2; margin: 0.55rem 0 0; }
+.answer-addition { border-radius: 0.3rem; transition: background-color 250ms ease, box-shadow 250ms ease; }
+.summary-section .answer-addition.answer-focused { background: #4f9bb42b; box-shadow: 0 0 0 4px #4f9bb42b; }
+.answer-addition:focus { outline: 2px solid #93cde6; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .answer-addition { transition: none; } }
 .answer-label { display: block; margin-bottom: 0.2rem; color: #93cde6; font-weight: 700; }
 .inline-citations { display: inline; margin-inline-start: 0.25rem; }
 .watch-page button.citation-link:not(.gradient-button) { display: inline-block; padding: 0 0.15rem; margin-inline-end: 0.2rem; background: transparent; border: 0; border-radius: 0.15rem; box-shadow: none; font-size: 0.75rem; line-height: 1.4; text-decoration: underline; text-underline-offset: 0.15rem; }

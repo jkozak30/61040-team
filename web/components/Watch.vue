@@ -144,6 +144,16 @@ const activeEntry = computed(() => localPlayback.value
   : snapshot.value?.activeEntry);
 const videoId = computed(() => entries.value.find((entry) => entry.entry === activeEntry.value)?.source.id);
 const discussionRevision = ref(0);
+const aiAnswerThreads = ref<{ entry: string; threads: string[] }>({ entry: "", threads: [] });
+const answerFocus = ref<{ entry: string; thread: string; id: number }>();
+let answerFocusId = 0;
+watch(activeEntry, () => { aiAnswerThreads.value = { entry: "", threads: [] }; answerFocus.value = undefined; });
+watch(discussionRevision, () => { aiAnswerThreads.value = { entry: "", threads: [] }; });
+function openSuggestedAnswer(thread: string) {
+  const entry = activeEntry.value;
+  if (!entry || aiAnswerThreads.value.entry !== entry || !aiAnswerThreads.value.threads.includes(thread)) return;
+  answerFocus.value = { entry, thread, id: ++answerFocusId };
+}
 const discussionActivity = ref(0);
 const discussionSeekRevision = ref(0);
 const watchLayout = ref<HTMLElement>();
@@ -1106,7 +1116,7 @@ onBeforeUnmount(() => {
       </section>
       <section v-if="activeEntry" ref="overviewPanel" class="overview-panel" aria-label="AI overview">
         <DiscussionSummary :room="room" :participant="participant" :entry="activeEntry!"
-          :revision="discussionRevision" @expanded="summaryOpen = $event" @open-thread="openSummaryThread" @seek-video="jumpToThread" />
+          :revision="discussionRevision" :answer-focus="answerFocus" @answers-available="aiAnswerThreads = $event" @expanded="summaryOpen = $event" @open-thread="openSummaryThread" @seek-video="jumpToThread" />
       </section>
       <div v-if="activeEntry && summaryOpen" class="overview-divider" role="separator" aria-label="Resize AI overview" aria-orientation="horizontal"
         :aria-valuenow="Math.round(overviewHeight ?? 250)" :aria-valuemin="80" tabindex="0"
@@ -1115,7 +1125,7 @@ onBeforeUnmount(() => {
       <section v-if="activeEntry" ref="discussionGroup" class="discussion-group" :class="{ collapsed: !discussionOpen && !discussionAnimating, 'discussion-animating': discussionAnimating }" aria-label="Discussion panel">
       <Discussion v-if="activeEntry" :expanded="discussionOpen" :content-visible="discussionContentVisible" @toggle="discussionOpen = !discussionOpen" :room="room" :participant="participant" :entry="activeEntry"
           :connection="connection" :position="localPosition" :live="!localPlayback"
-          :participant-colors="roomColors" :focus-request="focusRequest" :revision="discussionRevision" :activity="discussionActivity" :seek-revision="discussionSeekRevision"
+          :participant-colors="roomColors" :ai-answer-threads="aiAnswerThreads.entry === activeEntry ? aiAnswerThreads.threads : []" @open-answer="openSuggestedAnswer" :focus-request="focusRequest" :revision="discussionRevision" :activity="discussionActivity" :seek-revision="discussionSeekRevision"
           @seek="jumpToThread" @changed="discussionRevision++" />
       <div v-show="discussionContentVisible" :inert="!discussionOpen" ref="composerSlot" class="discussion-composer-slot">
       <DiscussionComposer v-if="activeEntry" :room="room" :participant="participant" :entry="activeEntry"

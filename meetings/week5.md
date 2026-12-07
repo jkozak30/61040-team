@@ -54,7 +54,29 @@ More on Panopto:
 
 ## (post-meeting) Plans and Decisions
 
-TODO
+<!-- TODO
 
-plans for next week and decisions made
+plans for next week and decisions made -->
+
+- mostly linguistic clarifications: enhancement, synced instead of live
+- enhancement:
+  - popup/explanation of what it does
+  - link suggested answers within the discussion
+- combine enhancement and summary
+  - really just frontend: do the two in sequence
+  - clarify error cases (ex. no discussion case)
+- AI feature discoverability
+  - include "?"
+  - suggestion popups => below unanswered questions, link to ai section (or immediately generate)
+- start live watch clarity
+  - second popup menu
+  - "would you like to start live watch?" => yes/add another video
+- password requirements
+ - explain issue in error
+ - auto-check in frontend
+- ai features in the way?
+  - style so that it is not overwhelming
+- combining panopto auth with room creation
+
+
 

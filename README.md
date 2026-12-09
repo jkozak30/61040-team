@@ -4,7 +4,7 @@ This repo contains the 6.1040 final team project of Julia Kozak, Hunter Liao, an
 
 ## Links to Project Files
 
-- [F2: Problem Framing (earlier draft)](./docs/f2.md)
+- [F2: Problem Framing](./docs/f2.md)
 - [F3: Concept Design](./docs/f3.md)
   - [Problem Framing](./docs/f3.md#revised-problem-framing)
   - [Concept Design](./docs/f3.md#concept-design)
@@ -31,6 +31,7 @@ This repo contains the 6.1040 final team project of Julia Kozak, Hunter Liao, an
   - [Report #1](./docs/f6.md#report-1)
   - [Report #2](./docs/f6.md#report-2)
   - [Summary of Lessons](./docs/f6.md#summary-of-lessons)
+- [F7: Final Report](./docs/report.md)
 
 ## F7 Verification
 

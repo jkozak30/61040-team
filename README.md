@@ -32,6 +32,12 @@ This repo contains the 6.1040 final team project of Julia Kozak, Hunter Liao, an
   - [Report #2](./docs/f6.md#report-2)
   - [Summary of Lessons](./docs/f6.md#summary-of-lessons)
 
+## F7 Verification
+
+- Local checks passed with `bun run check`, `bun run check:design`, and `bun run build`.
+- The local suite passed **89 tests**. The [citation regression test](./tests/VideoEnhancement.test.ts) checks that enhancement omits citations at or beyond the player duration and still returns a video overview when the duration is unavailable. The [discussion integration test](./tests/Discussion.integration.test.ts) checks that the enhancement endpoint passes the duration through to the generator.
+- On the [deployed app](https://watchparty.mit-sdg.dev/), a host added a first video and started a live watch from the follow-up prompt. A guest joined in a separate browser session, saw playback start when the host pressed Play, and paused it for both viewers. A fresh discussion recap also returned a video overview and a suggested answer. This smoke test ran on the existing deployment. The citation fix was verified locally.
+
 ## General Setup Instructions
 
 0. The prerequisite software for running tests is Bun and Podman + Compose, with installation as specified [here](https://61040.github.io/fa26/resources/mongodb-setup/) (steps 1 & 3).
@@ -60,7 +66,7 @@ bun run db:up
 bun run test
 ```
 
-A saved passing test run is available [here](./docs/test-results.txt).
+A [saved F5 test run](./docs/test-results.txt) documents the Beta checkpoint.
 
 3. When finished, you can stop the database:
 ```

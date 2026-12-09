@@ -63,7 +63,7 @@ request(topic: Topic, items: SummaryItems, expectedVersion: Number) : returns (s
     save a new discussion recap with original thread references, fingerprint, unique baseline identity and time; retain the video-only overview and enhancement preference
     returns summary
 
-enhance(topic: Topic, items: SummaryItems, source: VideoSource, expectedBaseline: String) : returns (summary: SummaryView)
+enhance(topic: Topic, items: SummaryItems, source: VideoSource, expectedBaseline: String, videoDuration?: Number) : returns (summary: SummaryView)
   where the baseline is absent or stale, the source is unsupported, evidence or references are invalid, generation fails, or the baseline, version or enhancement generation changes
   then
     refuses SUMMARY_UNAVAILABLE "Could not enhance this overview."

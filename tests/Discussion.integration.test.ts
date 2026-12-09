@@ -161,10 +161,18 @@ test("new threads and replies hide recap and answers but retain video overview",
   const opened = await ok("/discussion/start-thread", { ...host, entry: first, anchor: 25, text: "Why prune?", mode: "HISTORICAL" }, hostCookie);
   const baseline = await ok("/summary/request", { ...host, entry: first }, hostCookie);
   let actualVideo = "";
+  const receivedDurations: (number | null)[] = [];
   const original = enhance;
-  enhance = async input => { actualVideo = input.source.id; return original(input); };
-  const enhanced = await ok("/summary/enhance", { ...guest, entry: first, expectedBaseline: baseline.summary.baselineId }, guestCookie);
+  enhance = async input => {
+    actualVideo = input.source.id;
+    receivedDurations.push(input.videoDuration);
+    return original(input);
+  };
+  const enhanced = await ok("/summary/enhance", {
+    ...guest, entry: first, expectedBaseline: baseline.summary.baselineId, videoDuration: 2586,
+  }, guestCookie);
   expect(actualVideo).toBe("M7lc1UVf-VE");
+  expect(receivedDurations).toEqual([2586]);
   expect(enhanced.summary.text).toBe(baseline.summary.text);
   expect(enhanced.summary.enhancement.suggestedAnswers).toHaveLength(1);
   const outsider = cookie(await post("/auth/guest", {}));

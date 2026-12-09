@@ -20,6 +20,11 @@ stored separately; the original recap is unchanged. Answers cite supplied thread
 identities and include video timestamps only when supported by the video. Unsupported evidence is omitted. Failed enhancement
 preserves a valid baseline. Baseline identity and version checks reject late results.
 
+The enhancement request includes the duration reported by the current player, when available.
+Generated citations must point within that duration. Without a duration, enhancement can still
+return a video overview or general-knowledge answers. The interface also checks saved citations
+against the loaded video's duration before showing them as jump links.
+
 Generate or Update summary builds a fresh discussion recap, renders that intermediate result, then invokes enhancement for that exact baseline in sequence from the frontend. If recap generation fails or the entry changes, enhancement does not start. If enhancement fails, the recap is retained and Enhance with video remains available for retry. Viewing an already current summary does not automatically invoke enhancement. A cached overview of the same video is reused verbatim; the video is still supplied when producing new answers.
 
 The UI shows Generate or Regenerate for absent or stale recaps,

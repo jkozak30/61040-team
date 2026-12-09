@@ -108,10 +108,13 @@ ${discussion}`;
     if (!saved.matchedCount) throw new SummaryUnavailable("The discussion or generation changed. Generate the overview again.");
     return { summary: summaryView({ ...claim, result, hadSummary: true }, items)! };
   }
-  async enhance({ topic, items, source, expectedBaseline }: {
-    topic: Topic; items: SummaryItem[]; source: MediaSource; expectedBaseline: string;
+  async enhance({ topic, items, source, expectedBaseline, videoDuration = null }: {
+    topic: Topic; items: SummaryItem[]; source: MediaSource; expectedBaseline: string; videoDuration?: number | null;
   }) {
     discussionPayload(items);
+    if (videoDuration !== null && (!Number.isFinite(videoDuration) || videoDuration <= 0)) {
+      throw new SummaryUnavailable("The player returned an invalid video duration.");
+    }
     if (source.provider !== "youtube" || !/^[a-zA-Z0-9_-]{11}$/.test(source.id)) {
       throw new SummaryUnavailable("This video source cannot be enhanced.");
     }
@@ -126,13 +129,14 @@ ${discussion}`;
     if (!claim) throw new SummaryUnavailable("The discussion or overview changed. Please try again.");
     const overview = claim.videoOverview?.videoId === source.id ? claim.videoOverview : undefined;
     let enhancement: VideoEnhancement;
-    try { enhancement = await this.video({ source, items, baseline: result.text, overview }); }
+    try { enhancement = await this.video({ source, items, baseline: result.text, overview, videoDuration }); }
     catch { throw new SummaryUnavailable("Enhancement failed. Your discussion summary has been kept. Please try again."); }
     const allowed = new Set(items.map(item => String(item.thread)));
     if (!enhancement || (enhancement.videoOverview && (enhancement.videoOverview.videoId !== source.id || !enhancement.videoOverview.text.trim() ||
       enhancement.videoOverview.text.length > 6000)) || enhancement.suggestedAnswers.length > 8 ||
       enhancement.suggestedAnswers.some(answer => !allowed.has(answer.thread) || !answer.text.trim() || answer.text.length > 4000 ||
-        answer.timestamps.length > 5 || answer.timestamps.some(time => !Number.isFinite(time) || time < 0))) {
+        answer.timestamps.length > 5 || answer.timestamps.some(time =>
+          !Number.isFinite(time) || time < 0 || (videoDuration !== null && time >= videoDuration)))) {
       throw new SummaryUnavailable("The video service returned invalid evidence or references.");
     }
     if (result.enhancement?.format === VIDEO_ENHANCEMENT_FORMAT &&

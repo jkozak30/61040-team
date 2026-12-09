@@ -2,7 +2,7 @@
 import { parseDiscussionSummary, cleanSummaryText } from "../summary-format.ts";
 import ScrollCues from "./ScrollCues.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-const props = defineProps<{ room: string; participant: string; entry: string; revision?: number; answerFocus?: { entry: string; thread: string; id: number } }>();
+const props = defineProps<{ room: string; participant: string; entry: string; videoDuration: number; revision?: number; answerFocus?: { entry: string; thread: string; id: number } }>();
 const emit = defineEmits<{ openThread: [thread: string]; seekVideo: [timestamp: number]; expanded: [boolean]; answersAvailable: [value: { entry: string; threads: string[] }] }>();
 const expanded = ref(true);
 const revealed = ref(false);
@@ -66,6 +66,10 @@ let poll: ReturnType<typeof setInterval> | undefined;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 type Answer = Enhancement["suggestedAnswers"][number];
+function videoCitations(answer: Answer) {
+  return answer.timestamps.filter(time => Number.isFinite(time) && time >= 0 && time < props.videoDuration);
+}
+
 const sectionData = computed(() => {
   const sections = parseDiscussionSummary(summary.value?.text ?? "", summary.value?.referencedThreads ?? [])
     .map(section => ({ ...section, items: section.items.map(item => ({ ...item, answers: [] as Answer[] })) }));
@@ -125,7 +129,9 @@ async function enhanceCurrent(at: number, entry: string) {
   const baseline = summary.value?.baselineId;
   if (!active(at, entry) || !baseline || summary.value?.stale) return;
   phase.value = "video";
-  const result = await post("/summary/enhance", entry, { expectedBaseline: baseline });
+  const videoDuration = Number.isFinite(props.videoDuration) && props.videoDuration > 0
+    ? props.videoDuration : null;
+  const result = await post("/summary/enhance", entry, { expectedBaseline: baseline, videoDuration });
   if (active(at, entry) && !summary.value?.stale && summary.value?.baselineId === baseline) { token++; summary.value = result.summary ?? null; }
 }
 async function generate() {
@@ -221,7 +227,7 @@ onBeforeUnmount(() => { focusTurn++; clearTimeout(answerTimer); token++; generat
                 {{ cleanSummaryText(answer.text) }}
                 <span class="inline-citations">
                   <button type="button" class="citation-link discussion-citation" :aria-label="`Open thread at ${threadTime(answer.thread)}`" @click="openThread(answer.thread)">{{ threadTime(answer.thread) }}</button>
-                  <button v-for="time in answer.timestamps" :key="time" type="button" class="citation-link video-citation"
+                  <button v-for="time in videoCitations(answer)" :key="time" type="button" class="citation-link video-citation"
                     :aria-label="`Jump to video ${clock(time)}`" @click="emit('seekVideo', time)">{{ clock(time) }}</button>
                 </span>
               </p>
@@ -234,7 +240,7 @@ onBeforeUnmount(() => { focusTurn++; clearTimeout(answerTimer); token++; generat
               {{ cleanSummaryText(answer.text) }}
               <span class="inline-citations">
                 <button type="button" class="citation-link discussion-citation" :aria-label="`Open thread at ${threadTime(answer.thread)}`" @click="openThread(answer.thread)">{{ threadTime(answer.thread) }}</button>
-                <button v-for="time in answer.timestamps" :key="time" type="button" class="citation-link video-citation"
+                <button v-for="time in videoCitations(answer)" :key="time" type="button" class="citation-link video-citation"
                   :aria-label="`Jump to video ${clock(time)}`" @click="emit('seekVideo', time)">{{ clock(time) }}</button>
               </span>
             </p>

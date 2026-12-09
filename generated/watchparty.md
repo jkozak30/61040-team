@@ -151,7 +151,7 @@ Defined in [Summarizing](../design/concepts/Summarizing.md), line 1.
 
 - `request(topic: Topic, items: SummaryItems, expectedVersion: Number) : returns (summary: SummaryView)`
   - Refuses `SUMMARY_UNAVAILABLE`: Could not generate a current discussion overview.
-- `enhance(topic: Topic, items: SummaryItems, source: VideoSource, expectedBaseline: String) : returns (summary: SummaryView)`
+- `enhance(topic: Topic, items: SummaryItems, source: VideoSource, expectedBaseline: String, videoDuration?: Number) : returns (summary: SummaryView)`
   - Refuses `SUMMARY_UNAVAILABLE`: Could not enhance this overview.
 - `invalidate(topic: Topic) : returns ()`
 
@@ -220,7 +220,7 @@ Concrete types:
 - `liveVideo(snapshot: Watching.WatchSnapshot, entry: Watching.VideoEntry) : (live: Flag)` — [Discussion](../design/compositions/Discussion.md), line 81.
 - `playbackCommand(entry: Watching.VideoEntry, expectedRevision: Number, operation: String, position?: Number, offset?: Number) : Watching.PlaybackCommand` — [Watch](../design/compositions/Watch.md), line 100.
 - `roomSubject(subject: SessionSubject) : RoomIdentity` — [Rooms](../design/compositions/Rooms.md), line 78.
-- `summaryVideoSource(entries: Watching.VideoList, entry: Watching.VideoEntry) : (source: MediaSource)` — [Summary](../design/compositions/Summary.md), line 43.
+- `summaryVideoSource(entries: Watching.VideoList, entry: Watching.VideoEntry) : (source: MediaSource)` — [Summary](../design/compositions/Summary.md), line 48.
 - `watchIdentity(subject: SessionSubject) : SessionSubject` — [Rooms](../design/compositions/Rooms.md), line 72.
 - `watchLive(snapshot: Watching.WatchSnapshot) : (live: Flag)` — [Watch](../design/compositions/Watch.md), line 94.
 - `watchRevision(snapshot: Watching.WatchSnapshot) : Number` — [Watch](../design/compositions/Watch.md), line 97.
@@ -1849,10 +1849,10 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 39.
+- Covered by [Summary](../design/compositions/Summary.md), line 44.
 
 ```reaction
-when RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session)
+when RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session, videoDuration)
 then
   Sessioning.current (session)
 ```
@@ -1861,30 +1861,30 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 39.
+- Covered by [Summary](../design/compositions/Summary.md), line 44.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Enhance
 where
-  earlier, RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session)
+  earlier, RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session, videoDuration)
   view "verified room membership and saved video entry" with (entry, participant, room, subject)
   Watching._stream (scope: room) has (entries)
   (source) is summaryVideoSource (entries, entry)
   Discussing._topicDiscussion (topic: entry) has (items)
 then
-  Summarizing.enhance (expectedBaseline, items, source, topic: entry)
+  Summarizing.enhance (expectedBaseline, items, source, topic: entry, videoDuration)
 ```
 
 ### Summary.Enhance:allowed#3
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 39.
+- Covered by [Summary](../design/compositions/Summary.md), line 44.
 
 ```reaction
-when Summarizing.enhance (expectedBaseline, items, source, topic: entry, summary), asked by Summary.Enhance:allowed#2
+when Summarizing.enhance (expectedBaseline, items, source, topic: entry, videoDuration, summary), asked by Summary.Enhance:allowed#2
 where
-  earlier, RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session)
+  earlier, RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session, videoDuration)
 then
   RequestBoundary.respond (requestId, summary)
 ```
@@ -1893,12 +1893,12 @@ then
 
 Authored path: `Summary.Enhance`.
 - Covered by [Summary](../design/compositions/Summary.md), line 15.
-- Covered by [Summary](../design/compositions/Summary.md), line 39.
+- Covered by [Summary](../design/compositions/Summary.md), line 44.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Enhance
 where
-  earlier, RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session)
+  earlier, RequestBoundary.request (entry, expectedBaseline, participant, path: "/summary/enhance", requestId, room, session, videoDuration)
   no view "verified room membership and saved video entry" with (entry, participant, room, subject)
 then
   RequestBoundary.respond (error: "FORBIDDEN", requestId)
@@ -1908,7 +1908,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 37.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when RequestBoundary.request (entry, participant, path: "/summary/read", requestId, room, session)
@@ -1920,7 +1920,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 37.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Read
@@ -1935,7 +1935,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 37.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Read
@@ -1952,7 +1952,7 @@ then
 
 Authored path: `Summary.Read`.
 - Covered by [Summary](../design/compositions/Summary.md), line 3.
-- Covered by [Summary](../design/compositions/Summary.md), line 37.
+- Covered by [Summary](../design/compositions/Summary.md), line 42.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Read
@@ -1969,7 +1969,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 38.
+- Covered by [Summary](../design/compositions/Summary.md), line 43.
 
 ```reaction
 when RequestBoundary.request (entry, participant, path: "/summary/request", requestId, room, session)
@@ -1981,7 +1981,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 38.
+- Covered by [Summary](../design/compositions/Summary.md), line 43.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Request
@@ -1998,7 +1998,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 38.
+- Covered by [Summary](../design/compositions/Summary.md), line 43.
 
 ```reaction
 when Summarizing.request (expectedVersion: version, items, topic: entry, summary), asked by Summary.Request:allowed#2
@@ -2012,7 +2012,7 @@ then
 
 Authored path: `Summary.Request`.
 - Covered by [Summary](../design/compositions/Summary.md), line 10.
-- Covered by [Summary](../design/compositions/Summary.md), line 38.
+- Covered by [Summary](../design/compositions/Summary.md), line 43.
 
 ```reaction
 when Sessioning.current (session, subject), asked by Summary.Request
@@ -2721,7 +2721,7 @@ not listed here have no explicit input contract.
 - `/rooms/reopen` — requires `room`, `session`
 - `/rooms/sign-in-and-claim` — requires `participant`, `password`, `session`, `username`
 - `/rooms/transfer-ownership` — requires `participant`, `room`, `session`, `successor`
-- `/summary/enhance` — requires `entry`, `expectedBaseline`, `participant`, `room`, `session`
+- `/summary/enhance` — requires `session`, `room`, `participant`, `entry`, `expectedBaseline`; fills `videoDuration` with null when absent
 - `/summary/read` — requires `entry`, `participant`, `room`, `session`
 - `/summary/request` — requires `entry`, `participant`, `room`, `session`
 - `/watch/add-video` — requires `session`, `room`, `participant`, `videoId`; fills `previewTitle` with null when absent

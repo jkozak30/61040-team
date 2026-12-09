@@ -28,7 +28,7 @@ test("one whole-video call preserves the overview and maps answers to exact ques
       { questionMessage: "words", evidenceKind: "audible_words", text: "The audible local phrase is clear.", timestamps: [157] },
     ] });
   }) as typeof fetch, async () => {
-    const result = await enhanceVideo({ source, items, baseline: "Discussion recap", overview });
+    const result = await enhanceVideo({ source, videoDuration: 3600, items, baseline: "Discussion recap", overview });
     expect(calls).toBe(1);
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
     expect(body.generationConfig.maxOutputTokens).toBe(2048);
@@ -49,7 +49,7 @@ test("transcription cannot answer inspiration, counts or non-question reactions"
     { questionMessage: "reaction", evidenceKind: "explanation", text: "Invented question answer", timestamps: [44] },
     { questionMessage: "unknown", evidenceKind: "explanation", text: "Unknown question", timestamps: [44] },
   ] })) as unknown as typeof fetch, async () => {
-    expect((await enhanceVideo({ source, items, baseline: "Recap" })).suggestedAnswers).toEqual([]);
+    expect((await enhanceVideo({ source, videoDuration: 3600, items, baseline: "Recap" })).suggestedAnswers).toEqual([]);
   });
 });
 
@@ -58,9 +58,26 @@ test("wording timestamps cannot cite a different part of the video", async () =>
     { questionMessage: "words", evidenceKind: "audible_words", text: "A different verse", timestamps: [20] },
     { questionMessage: "count", evidenceKind: "visual_count", text: "The visible count is established.", timestamps: [50] },
   ] })) as unknown as typeof fetch, async () => {
-    expect((await enhanceVideo({ source, items, baseline: "Recap" })).suggestedAnswers).toEqual([
+    expect((await enhanceVideo({ source, videoDuration: 3600, items, baseline: "Recap" })).suggestedAnswers).toEqual([
       { thread: "thread-three", text: "The visible count is established.", timestamps: [50] },
     ]);
+  });
+});
+
+test("new video citations must fall inside the player duration", async () => {
+  await mocked((async () => response({ videoOverview: "Overview.", suggestedAnswers: [
+    { questionMessage: "inspiration", evidenceKind: "explicit_statement", text: "Out of range.", timestamps: [17427] },
+    { questionMessage: "words", evidenceKind: "audible_words", text: "A local phrase.", timestamps: [157] },
+    { questionMessage: "count", evidenceKind: "visual_count", text: "At the end.", timestamps: [2586] },
+  ] })) as unknown as typeof fetch, async () => {
+    const input = { source, items, baseline: "Recap" };
+    const result = await enhanceVideo({ ...input, videoDuration: 2586 });
+    expect(result.suggestedAnswers).toEqual([
+      { thread: "thread-two", text: "A local phrase.", timestamps: [157] },
+    ]);
+    const withoutDuration = await enhanceVideo({ ...input, videoDuration: null });
+    expect(withoutDuration.videoOverview?.text).toBe("Overview.");
+    expect(withoutDuration.suggestedAnswers).toEqual([]);
   });
 });
 
@@ -72,7 +89,7 @@ test("uncached overview still uses the whole video without any clip pass", async
     expect(body.contents[0].parts[1].text).toContain("covering its main ideas (under 80 words), not only its introduction");
     return response({ videoOverview: "Overview of the overall video.", suggestedAnswers: [] });
   }) as typeof fetch, async () => {
-    const result = await enhanceVideo({ source, items, baseline: "Recap" });
+    const result = await enhanceVideo({ source, videoDuration: 3600, items, baseline: "Recap" });
     expect(calls).toBe(1);
     expect(result.videoOverview?.text).toBe("Overview of the overall video.");
   });
@@ -98,7 +115,7 @@ test("503 falls back immediately to text, answers conceptual questions without f
       { questionMessage: "kv-question", evidenceKind: "explanation", text: "A KV cache stores attention keys and values for previously processed tokens.", timestamps: [] },
     ] });
   }) as typeof fetch, async () => {
-    const result = await enhanceVideo({ source, items: conceptual, baseline: "KV cache question" });
+    const result = await enhanceVideo({ source, videoDuration: 3600, items: conceptual, baseline: "KV cache question" });
     expect(calls).toBe(2);
     expect(result.videoOverview).toBeUndefined();
     expect(result.suggestedAnswers[0]?.timestamps).toEqual([]);
@@ -112,7 +129,7 @@ test("fallback cannot manufacture lyrics, counts or video timestamps", async () 
     { questionMessage: "words", evidenceKind: "explanation", text: "Invented lyrics", timestamps: [] },
     { questionMessage: "count", evidenceKind: "visual_count", text: "Eight", timestamps: [50] },
   ] })) as unknown as typeof fetch, async () => {
-    await expect(enhanceVideo({ source, items, baseline: "Recap" })).rejects.toThrow("No supported fallback answers");
+    await expect(enhanceVideo({ source, videoDuration: 3600, items, baseline: "Recap" })).rejects.toThrow("No supported fallback answers");
     expect(calls).toBe(2);
   });
 });
@@ -120,7 +137,7 @@ test("fallback cannot manufacture lyrics, counts or video timestamps", async () 
 test("permission errors do not trigger fallback or repeated requests", async () => {
   let calls = 0;
   await mocked((async () => { calls++; return new Response(null, { status: 403 }); }) as unknown as typeof fetch,
-    async () => { await expect(enhanceVideo({ source, items, baseline: "Recap" })).rejects.toThrow("403"); expect(calls).toBe(1); });
+    async () => { await expect(enhanceVideo({ source, videoDuration: 3600, items, baseline: "Recap" })).rejects.toThrow("403"); expect(calls).toBe(1); });
 });
 
 test("video timeout uses an independent shorter fallback deadline", async () => {
@@ -144,7 +161,7 @@ test("video timeout uses an independent shorter fallback deadline", async () => 
       }
       return response({ videoOverview: "", suggestedAnswers: [{ questionMessage: "kv", evidenceKind: "explanation", text: "Cached attention keys and values.", timestamps: [] }] });
     }) as typeof fetch, async () => {
-      expect((await enhanceVideo({ source, items: conceptual, baseline: "Recap" })).suggestedAnswers).toHaveLength(1);
+      expect((await enhanceVideo({ source, videoDuration: 3600, items: conceptual, baseline: "Recap" })).suggestedAnswers).toHaveLength(1);
       expect(deadlines).toEqual([120000, 45000]);
       expect(calls).toBe(2);
     });
@@ -167,7 +184,7 @@ test("general answers need no timestamps but video-supported answers retain them
       { questionMessage: "screen-question", evidenceKind: "visual_count", text: "Three people are visible.", timestamps: [12] },
     ] });
   }) as typeof fetch, async () => {
-    const result = await enhanceVideo({ source, items: generalItems, baseline: "Discussion recap" });
+    const result = await enhanceVideo({ source, videoDuration: 3600, items: generalItems, baseline: "Discussion recap" });
     expect(result.suggestedAnswers).toEqual([
       { thread: "planets", text: "There are eight planets.", timestamps: [] },
       { thread: "sky", text: "Rayleigh scattering explains the color.", timestamps: [] },
@@ -188,7 +205,7 @@ test("fallback answers general questions without fabricating video evidence", as
       { questionMessage: "screen-question", evidenceKind: "explanation", text: "An unsupported visual count", timestamps: [] },
     ] });
   }) as unknown as typeof fetch, async () => {
-    const result = await enhanceVideo({ source, items: generalItems, baseline: "Discussion recap" });
+    const result = await enhanceVideo({ source, videoDuration: 3600, items: generalItems, baseline: "Discussion recap" });
     expect(calls).toBe(2);
     expect(result.videoOverview).toBeUndefined();
     expect(result.suggestedAnswers).toEqual([{ thread: "planets", text: "There are eight planets.", timestamps: [] }]);

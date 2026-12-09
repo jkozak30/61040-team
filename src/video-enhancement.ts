@@ -5,7 +5,7 @@ export type VideoOverview = { videoId: string; text: string; generatedAt: Date }
 export type SuggestedAnswer = { thread: string; text: string; timestamps: number[] };
 export type VideoEnhancement = { videoOverview?: VideoOverview; suggestedAnswers: SuggestedAnswer[]; generatedAt: Date; format?: string };
 export type VideoEnhancer = (input: {
-  source: MediaSource; items: SummaryItem[]; baseline: string; overview?: VideoOverview;
+  source: MediaSource; items: SummaryItem[]; baseline: string; overview?: VideoOverview; videoDuration: number | null;
 }) => Promise<VideoEnhancement>;
 type EvidenceKind = "explicit_statement" | "visual_count" | "audible_words" | "visible_text" | "explanation";
 type Question = { message: string; thread: string; anchor: number; text: string; evidence: EvidenceKind[] };
@@ -57,7 +57,7 @@ async function generate(key: string, body: object, signal: AbortSignal, model: s
 }
 
 // One normal video request: retain whole-video context and never launch clip passes.
-export const enhanceVideo: VideoEnhancer = async ({ source, items, baseline, overview }) => {
+export const enhanceVideo: VideoEnhancer = async ({ source, items, baseline, overview, videoDuration }) => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Missing GEMINI_API_KEY");
   const threads = items.map(({ thread, anchor, messages }) => ({ thread, anchor,
@@ -71,6 +71,9 @@ Provide a quick first-pass result, not an exhaustive analysis. Focus on main ide
 Keep each answer to 1–2 short sentences (at most 60 words). Combine related explanations but never conflate independent questions.
 Answer general factual and conceptual questions using established knowledge even when the video does not address them. Use the video when relevant, and combine it with background knowledge when useful. Make clear in the answer when additional context comes from general knowledge. Never imply that outside knowledge was stated in the video.
 Use evidenceKind explanation and an empty timestamps array for answers based on subject knowledge alone.
+${videoDuration === null
+  ? "The player duration is unknown. Omit answers that require a video timestamp."
+  : `The player reports a duration of ${videoDuration} seconds. Every video timestamp must be less than this duration.`}
 ${overview ? "A video overview is already cached: retain it verbatim." : "Write a concise overview of the overall video, covering its main ideas (under 80 words), not only its introduction. Avoid detailed chronology."}
 Suggest concise answers to up to five substantive unanswered questions from the exact question list below.
 For each answer, return questionMessage matching that question's message ID. Never answer a nearby comment instead, and never turn a reaction or compliment into a question.
@@ -137,7 +140,8 @@ Discussion context: ${JSON.stringify(threads)}`;
     const question = questions.find(question => question.message === answer?.questionMessage);
     if (!question || used.has(question.message) || !question.evidence.includes(answer.evidenceKind) ||
       typeof answer.text !== "string" || !answer.text.trim() || answer.text.length > 4000 || !Array.isArray(answer.timestamps) ||
-      answer.timestamps.length > 5 || answer.timestamps.some((time: unknown) => typeof time !== "number" || !Number.isFinite(time) || time < 0)) continue;
+      answer.timestamps.length > 5 || answer.timestamps.some((time: unknown) =>
+        typeof time !== "number" || !Number.isFinite(time) || time < 0 || videoDuration === null || time >= videoDuration)) continue;
     // General explanations may omit video citations; source-specific answers may not.
     if ((!answer.timestamps.length || fallback) &&
       (answer.evidenceKind !== "explanation" || !question.evidence.includes("explanation"))) continue;

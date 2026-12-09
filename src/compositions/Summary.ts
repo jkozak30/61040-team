@@ -33,18 +33,18 @@ const Request = endpoint("/summary/request",
       ));
 
 const Enhance = endpoint("/summary/enhance",
-  ({ session, room, participant, entry, expectedBaseline, subject, items, entries, source, summary }) =>
-    receive({ session, room, participant, entry, expectedBaseline })
+  ({ session, room, participant, entry, expectedBaseline, videoDuration, subject, items, entries, source, summary }) =>
+    receive({ session, room, participant, entry, expectedBaseline, videoDuration })
       .then(Sessioning.current({ session }).responds({ subject }))
       .then(
         where(DiscussionAccess({ room, participant, subject, entry }).is({}),
           Watching._stream({ scope: room }).is({ entries }),
           compute(computations.summaryVideoSource, { entries, entry }, { source }),
           Discussing._topicDiscussion({ topic: entry }).is({ items }))
-          .then(Summarizing.enhance({ topic: entry, items, source, expectedBaseline }).responds({ summary }))
+          .then(Summarizing.enhance({ topic: entry, items, source, expectedBaseline, videoDuration }).responds({ summary }))
           .then(respond({ summary })).named("allowed"),
         where(no(DiscussionAccess({ room, participant, subject, entry }).is({})))
           .then(respond({ error: "FORBIDDEN" })).named("denied"),
-      ));
+      ), { input: { required: ["session", "room", "participant", "entry", "expectedBaseline"], defaults: { videoDuration: null } } });
 
 export const composition = { Read, Request, Enhance };

@@ -1116,7 +1116,7 @@ onBeforeUnmount(() => {
       </section>
       <section v-if="activeEntry" ref="overviewPanel" class="overview-panel" aria-label="AI overview">
         <DiscussionSummary :room="room" :participant="participant" :entry="activeEntry!"
-          :revision="discussionRevision" :answer-focus="answerFocus" @answers-available="aiAnswerThreads = $event" @expanded="summaryOpen = $event" @open-thread="openSummaryThread" @seek-video="jumpToThread" />
+          :video-duration="duration" :revision="discussionRevision" :answer-focus="answerFocus" @answers-available="aiAnswerThreads = $event" @expanded="summaryOpen = $event" @open-thread="openSummaryThread" @seek-video="jumpToThread" />
       </section>
       <div v-if="activeEntry && summaryOpen" class="overview-divider" role="separator" aria-label="Resize AI overview" aria-orientation="horizontal"
         :aria-valuenow="Math.round(overviewHeight ?? 250)" :aria-valuemin="80" tabindex="0"

@@ -291,6 +291,7 @@ export type WatchPartyWire = {
       "participant": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["RoomJoining"]["_participant"]>[0], ["participant"]>>;
       "room": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Watching"]["_stream"]>[0], ["scope"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RoomJoining"]["_participant"]>>>, ["room"]>]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
+      "videoDuration"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Summarizing"]["enhance"]>[0], ["videoDuration"]>>;
     };
     output: {
       "summary": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Summarizing"]["enhance"]>>, ["summary"]>>;
@@ -713,6 +714,7 @@ export type WatchPartyWireHttp = {
       "expectedBaseline": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Summarizing"]["enhance"]>[0], ["expectedBaseline"]>>;
       "participant": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["RoomJoining"]["_participant"]>[0], ["participant"]>>;
       "room": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Watching"]["_stream"]>[0], ["scope"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RoomJoining"]["_participant"]>>>, ["room"]>]>>;
+      "videoDuration"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Summarizing"]["enhance"]>[0], ["videoDuration"]>>;
     };
     output: {
       "summary": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Summarizing"]["enhance"]>>, ["summary"]>>;
